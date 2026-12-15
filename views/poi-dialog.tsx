@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CategoryIcon } from "./categories";
-import { categories, limits, type Poi } from "@/lib/poi";
+import { categories, limits, type Place, type Poi, type Position } from "@/lib/poi";
 
 type Props = {
   poi: Poi;
@@ -17,11 +17,32 @@ type Props = {
 
 const primary = "h-11 bg-[#005c59] text-white hover:bg-[#004744]";
 
+// Finds the position of a typed address via the address search:
+// null if nothing matches, "unavailable" if the search itself failed.
+async function locate(address: string): Promise<Position | null | "unavailable"> {
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const response = await fetch("/api/search?q=" + encodeURIComponent(address));
+      if (response.status === 429) {
+        // The server allows one OpenStreetMap request per second.
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+        continue;
+      }
+      if (!response.ok) break;
+      const [first]: Place[] = await response.json();
+      return first ? { lat: first.lat, lng: first.lng } : null;
+    }
+  } catch {}
+  return "unavailable";
+}
+
 export function PoiDialog({ poi, onClose, onChange, onRoute }: Props) {
   const [mode, setMode] = useState<"info" | "form" | "delete">(poi.id ? "info" : "form");
   const [address, setAddress] = useState(poi.address);
   const [lookup, setLookup] = useState(poi.id ? "" : "Adresse wird gesucht …");
   const edited = useRef(false);
+  // The address that belongs to the current position; only a different address moves the POI.
+  const placed = useRef(poi.address);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,6 +56,7 @@ export function PoiDialog({ poi, onClose, onChange, onRoute }: Props) {
         });
         if (!response.ok) throw new Error();
         const result: string = await response.json();
+        placed.current = result;
         if (!edited.current) setAddress(result);
         setLookup("");
       } catch {
@@ -49,10 +71,23 @@ export function PoiDialog({ poi, onClose, onChange, onRoute }: Props) {
     setBusy(true);
     setError("");
     try {
+      let position: Position | null = null;
+      if (form && address.trim() !== placed.current.trim()) {
+        const found = await locate(address.trim());
+        if (found === "unavailable") {
+          setError("Adresse konnte gerade nicht gesucht werden. Bitte erneut speichern.");
+          return;
+        }
+        if (!found) {
+          setError("Adresse nicht gefunden. Bitte Straße und Hausnummer in Karlsruhe prüfen.");
+          return;
+        }
+        position = found;
+      }
       const response = await fetch(poi.id ? "/api/pois/" + poi.id : "/api/pois", {
         method: !form ? "DELETE" : poi.id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: form ? JSON.stringify({ ...poi, ...Object.fromEntries(form) }) : undefined,
+        body: form ? JSON.stringify({ ...poi, ...position, ...Object.fromEntries(form) }) : undefined,
       });
       if (!response.ok) {
         setError(
