@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#005C59">
+  <title>Karlsruhe – Fächerstadt</title>
+  <defs>
+    <path id="blade" d="M12.5 6.4a16.5 16.5 0 0 1 7 0l-2.7 10.2a6 6 0 0 0-1.6 0Z"/>
+  </defs>
+  <use href="#blade" transform="rotate(-60 16 22.5)"/>
+  <use href="#blade" transform="rotate(-30 16 22.5)"/>
+  <use href="#blade"/>
+  <use href="#blade" transform="rotate(30 16 22.5)"/>
+  <use href="#blade" transform="rotate(60 16 22.5)"/>
+  <circle cx="16" cy="22.5" r="3.5"/>
+</svg>

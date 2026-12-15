@@ -3,6 +3,10 @@ services:
     build: .
     ports:
       - "${PORT:-3000}:3000"
+    environment:
+      DATA_DIR: /app/data
+      OSRM_URL: "${OSRM_URL:-https://routing.openstreetmap.de}"
+      NOMINATIM_URL: "${NOMINATIM_URL:-https://nominatim.openstreetmap.org/reverse}"
     volumes:
       - data:/app/data
 
