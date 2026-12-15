@@ -24,5 +24,5 @@ export type Category = (typeof categories)[number];
 export const modes = { foot: "Zu Fuß", bike: "Fahrrad", car: "Auto" };
 export type Mode = keyof typeof modes;
 export type Tour = { id: string; name: string; mode: Mode; stops: string[] };
-export type Place = Position & { title: string };
+export type Place = Position & { title: string; detail?: string };
 export type Route = { distance: number; duration: number; path: [number, number][] };

@@ -172,7 +172,8 @@ export function Search({ pois, onPoi, onPlace }: Props) {
                       onPlace(place, false);
                     }}
                   >
-                    {place.title}
+                    <strong className="block">{place.title}</strong>
+                    {place.detail && <span className="block text-xs text-muted-foreground">{place.detail}</span>}
                   </button>
                   <Button
                     className="px-0 text-[#005c59]"

@@ -1,4 +1,4 @@
-import { categories, limits, type Poi, type Position } from "./poi";
+import { categories, limits, type Place, type Poi, type Position } from "./poi";
 import { db } from "./store";
 
 function validPosition({ lat, lng }: Position) {
@@ -102,6 +102,27 @@ export async function lookupAddress(request: Request) {
   }
 }
 
+type SearchResult = {
+  name?: string;
+  display_name: string;
+  lat: string;
+  lon: string;
+  address: Record<string, string>;
+};
+
+// Turns a Nominatim hit into a short title ("Kaiserstraße 12") and a detail line
+// ("76131 Karlsruhe · Innenstadt-Ost") instead of the full display_name chain.
+function formatPlace(r: SearchResult): Place {
+  const a = r.address;
+  const street = a.road || a.pedestrian || a.square || a.footway || a.path;
+  const streetLine = street ? [street, a.house_number].filter(Boolean).join(" ") : "";
+  const title = (a.house_number && streetLine) || r.name || streetLine || r.display_name.split(",")[0]!;
+  const town = [a.postcode, a.city || a.municipality].filter(Boolean).join(" ");
+  const district = a.city_district || a.suburb;
+  const detail = [title === streetLine ? "" : streetLine, town, district].filter(Boolean).join(" · ");
+  return { title, detail, lat: Number(r.lat), lng: Number(r.lon) };
+}
+
 export async function searchAddresses(request: Request) {
   const q = new URL(request.url).searchParams.get("q")?.trim();
   if (!q || q.length > 180) return new Response(null, { status: 400 });
@@ -126,15 +147,18 @@ export async function searchAddresses(request: Request) {
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return new Response(null, { status: 502 });
-    const results = (await response.json()) as {
-      display_name: string;
-      lat: string;
-      lon: string;
-      address: Record<string, string>;
-    }[];
-    const places = results
-      .filter((r) => r.address.city === "Karlsruhe" || r.address.municipality === "Karlsruhe")
-      .map((r) => ({ title: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));
+    const results = (await response.json()) as SearchResult[];
+    const places: Place[] = [];
+    const seen = new Set<string>();
+    for (const r of results) {
+      if (r.address.city !== "Karlsruhe" && r.address.municipality !== "Karlsruhe") continue;
+      const place = formatPlace(r);
+      // Nominatim often returns several buildings at the same address; show it once.
+      const id = place.title + "|" + place.detail;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      places.push(place);
+    }
     if (cache.size >= 500) cache.delete(cache.keys().next().value!);
     cache.set(key, JSON.stringify(places));
     return Response.json(places);
