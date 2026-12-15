@@ -239,8 +239,9 @@ export function HomePage() {
               ref={container}
               role="region"
               aria-label="Interaktive Karte von Karlsruhe"
-              className="absolute inset-0 z-0"
-              style={{ cursor: selecting ? "crosshair" : undefined }}
+              className="inset-0 z-0"
+              // Leaflet sets position: relative inline if it starts before the stylesheet loads.
+              style={{ position: "absolute", cursor: selecting ? "crosshair" : undefined }}
             />
             {leaflet &&
               map.current &&
