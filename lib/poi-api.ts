@@ -58,6 +58,17 @@ export async function changePoi(request: Request, id?: string) {
 const cache = new Map<string, string>();
 let nextLookup = 0;
 
+// Nominatim allows one request per second for the whole server. Requests wait for their
+// turn instead of failing right away; only a long queue is rejected with false.
+async function waitForTurn() {
+  const now = Date.now();
+  const turn = Math.max(now, nextLookup);
+  if (turn - now > 4000) return false;
+  nextLookup = turn + 1000;
+  await Bun.sleep(turn - now);
+  return true;
+}
+
 export async function lookupAddress(request: Request) {
   const params = new URL(request.url).searchParams;
   const lat = Number(params.get("lat") || NaN);
@@ -66,8 +77,7 @@ export async function lookupAddress(request: Request) {
 
   const key = lat.toFixed(5) + "," + lng.toFixed(5);
   if (cache.has(key)) return Response.json(cache.get(key));
-  if (Date.now() < nextLookup) return new Response(null, { status: 429 });
-  nextLookup = Date.now() + 1000;
+  if (!(await waitForTurn())) return new Response(null, { status: 429 });
 
   const url = new URL(process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org/reverse");
   url.search = new URLSearchParams({
@@ -128,8 +138,7 @@ export async function searchAddresses(request: Request) {
   if (!q || q.length > 180) return new Response(null, { status: 400 });
   const key = "search:" + q.toLowerCase();
   if (cache.has(key)) return Response.json(JSON.parse(cache.get(key)!));
-  if (Date.now() < nextLookup) return new Response(null, { status: 429 });
-  nextLookup = Date.now() + 1000;
+  if (!(await waitForTurn())) return new Response(null, { status: 429 });
   const url = new URL("search", process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org/reverse");
   url.search = new URLSearchParams({
     q: /karlsruhe/i.test(q) ? q : q + ", Karlsruhe",

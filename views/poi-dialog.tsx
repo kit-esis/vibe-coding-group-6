@@ -50,18 +50,25 @@ export function PoiDialog({ poi, onClose, onChange, onRoute }: Props) {
     if (poi.id) return;
     const controller = new AbortController();
     async function resolve() {
-      try {
-        const response = await fetch(`/api/pois/address?lat=${poi.lat}&lng=${poi.lng}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error();
-        const result: string = await response.json();
-        placed.current = result;
-        if (!edited.current) setAddress(result);
-        setLookup("");
-      } catch {
-        if (!controller.signal.aborted && !edited.current) setLookup("Bitte Adresse selbst eintragen.");
+      // OpenStreetMap is sometimes slow or busy, so try a few times before giving up.
+      for (let attempt = 0; attempt < 3 && !edited.current; attempt++) {
+        try {
+          if (attempt) await new Promise((resolve) => setTimeout(resolve, 1500));
+          const response = await fetch(`/api/pois/address?lat=${poi.lat}&lng=${poi.lng}`, {
+            signal: controller.signal,
+          });
+          if (response.status === 404) break;
+          if (!response.ok) continue;
+          const result: string = await response.json();
+          placed.current = result;
+          if (!edited.current) setAddress(result);
+          setLookup("");
+          return;
+        } catch {
+          if (controller.signal.aborted) return;
+        }
       }
+      if (!controller.signal.aborted && !edited.current) setLookup("Bitte Adresse selbst eintragen.");
     }
     resolve();
     return () => controller.abort();
